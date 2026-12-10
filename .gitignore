@@ -20,6 +20,8 @@ build/
 *.xlsx
 *.xls
 *.txt
+# 例外：依赖清单必须入库
+!requirements.txt
 input/
 output/
 data/

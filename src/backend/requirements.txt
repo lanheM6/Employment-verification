@@ -1,0 +1,4 @@
+# 后端依赖库清单
+# 用 pip install -r requirements.txt 安装
+fastapi>=0.110.0
+uvicorn>=0.29.0
