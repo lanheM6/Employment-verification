@@ -1,0 +1,234 @@
+/* ============================================================
+   就业信息审核平台 - 样式文件（style.css）
+   本文件只负责"长什么样"，不负责"有什么内容"（内容是 HTML 的事）。
+   ============================================================ */
+
+/* ---------- 1. CSS 变量：把颜色集中管理 ----------
+   好处：改一次，全站生效。比如把 --brand 改掉，所有用它的地方都会变。 */
+:root {
+  --brand: #2563eb;        /* 品牌主色（蓝色） */
+  --bg: #f5f6f8;           /* 页面背景色 */
+  --card: #ffffff;         /* 卡片/内容区背景 */
+  --text: #1f2937;         /* 正文文字色 */
+  --text-muted: #6b7280;   /* 次要文字色（灰色） */
+  --border: #e5e7eb;       /* 边框色 */
+  --warn: #f59e0b;         /* 警告色（黄） */
+  --danger: #ef4444;       /* 危险色（红） */
+  --success: #22c55e;      /* 成功色（绿） */
+}
+
+/* ---------- 2. 基础重置 ----------
+   去掉浏览器默认的外边距和内边距，让布局由我们自己掌控。 */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;   /* 让宽度计算更直观（含边框） */
+}
+
+body {
+  font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  min-height: 100vh;         /* 至少占满整个屏幕高度 */
+  display: flex;             /* 用 flex 让页面垂直方向能撑开 */
+  flex-direction: column;
+}
+
+/* ---------- 3. 顶部栏 ---------- */
+.topbar {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 24px;
+  display: flex;             /* 左右两端对齐 */
+  justify-content: space-between;
+  align-items: center;
+}
+
+.logo {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;                /* 两个子元素之间的间距 */
+}
+
+.username {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+/* ---------- 4. 整体布局：左（侧边栏）+ 右（内容） ---------- */
+.layout {
+  flex: 1;                  /* 撑满剩余空间 */
+  display: flex;
+}
+
+/* ---------- 5. 侧边导航栏 ---------- */
+.sidebar {
+  width: 160px;
+  background: var(--card);
+  border-right: 1px solid var(--border);
+  padding: 16px 12px;
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;   /* 菜单项竖着排 */
+  gap: 6px;
+}
+
+.menu-item {
+  display: block;
+  padding: 10px 14px;
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;    /* 去掉链接的下划线 */
+  font-size: 14px;
+}
+
+/* 鼠标悬停时的效果 */
+.menu-item:hover {
+  background: #eef2ff;
+}
+
+/* 当前选中的菜单项（高亮） */
+.menu-item.active {
+  background: var(--brand);
+  color: #ffffff;
+}
+
+/* ---------- 6. 主内容区 ---------- */
+.content {
+  flex: 1;
+  padding: 24px;
+  overflow-y: auto;         /* 内容超出时滚动 */
+}
+
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 24px;
+}
+
+h1 {
+  font-size: 20px;
+  margin-bottom: 8px;
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+/* ---------- 7. 按钮 ---------- */
+.btn {
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;          /* 鼠标移上去变成小手 */
+}
+
+.btn:hover {
+  background: #f3f4f6;
+}
+
+/* 主要按钮（高亮强调） */
+.btn-primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #ffffff;
+}
+
+.btn-primary:hover {
+  background: #1d4ed8;
+}
+
+/* 按钮组：让多个按钮横向排列 */
+.toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;          /* 空间不够时自动换行 */
+}
+
+/* ---------- 8. 输入框 ---------- */
+.paste-box {
+  width: 100%;
+  height: 120px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 14px;
+  resize: vertical;         /* 允许用户上下拖动改变高度 */
+  margin-bottom: 16px;
+}
+
+.search-box {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+/* ---------- 9. 表格 ---------- */
+.table {
+  width: 100%;
+  border-collapse: collapse;  /* 合并相邻单元格的边框 */
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.table thead th {
+  background: #f9fafb;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* 鼠标悬停在某一行时高亮 */
+.table tbody tr:hover {
+  background: #f9fafb;
+}
+
+/* ---------- 10. 状态圆点（红/黄/绿） ---------- */
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;       /* 变成圆形 */
+  margin-right: 6px;
+}
+
+.dot-warn    { background: var(--warn); }
+.dot-danger  { background: var(--danger); }
+.dot-ok      { background: var(--success); }
+
+/* ---------- 11. 底部栏 ---------- */
+.footer {
+  background: var(--card);
+  border-top: 1px solid var(--border);
+  padding: 14px 24px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}

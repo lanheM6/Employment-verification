@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <!--
+    <head> 里放页面的"元信息"：编码、标题、引入样式等。
+    用户看不到 <head> 里的内容，但浏览器要靠它正确渲染页面。
+  -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>就业信息审核平台</title>
+
+  <!-- 引入外部 CSS 文件：把"样式"和"结构"分开放，是良好习惯 -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <!--
+    <body> 里是用户真正能看到的所有内容。
+    整个页面分三块：顶部栏、侧边导航、主内容区。
+  -->
+
+  <!-- ============ 顶部栏 ============ -->
+  <header class="topbar">
+    <div class="logo">就业信息审核平台</div>
+    <div class="user-info">
+      <span class="username">学生助理</span>
+      <button class="btn">退出</button>
+    </div>
+  </header>
+
+  <!-- ============ 主体：左右两栏布局 ============ -->
+  <div class="layout">
+
+    <!-- 侧边导航栏：用 <nav> 表示"这是导航" -->
+    <aside class="sidebar">
+      <nav class="menu">
+        <!-- 用锚点链接（#xxx）实现"点击跳到页面某处"，这是纯 HTML 的导航方式 -->
+        <a href="#collect" class="menu-item">企业采集</a>
+        <a href="#audit" class="menu-item active">数据审核</a>
+        <a href="#library" class="menu-item">企业库</a>
+      </nav>
+    </aside>
+
+    <!-- 主内容区：用 <main> 表示"这是页面的核心内容" -->
+    <main class="content">
+
+      <!-- ===== 页面一：企业采集 ===== -->
+      <section id="collect" class="page">
+        <h1>企业信息采集</h1>
+        <p class="hint">从天眼查 / 企查查复制企业信息后，粘贴到下面，再点击"识别入库"。</p>
+
+        <!-- 文本输入框：用户粘贴企业信息的地方 -->
+        <textarea class="paste-box" placeholder="在这里粘贴企业信息（Ctrl+V）"></textarea>
+
+        <div class="toolbar">
+          <button class="btn">读取剪贴板</button>
+          <button class="btn btn-primary">识别入库</button>
+        </div>
+
+        <table class="table">
+          <thead>
+            <tr>
+              <th>企业名称</th>
+              <th>社会信用代码</th>
+              <th>注册资本</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>某某科技有限公司</td>
+              <td>91110000MA01XXXXXX</td>
+              <td>500万人民币</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- ===== 页面二：数据审核（核心页面） ===== -->
+      <section id="audit" class="page">
+        <h1>数据审核</h1>
+        <p class="hint">上传书院表格和全校总表，点击"开始审核"，系统自动按规则标注结果。</p>
+
+        <div class="toolbar">
+          <button class="btn">选择书院表格</button>
+          <button class="btn">选择全校总表</button>
+          <button class="btn btn-primary">开始审核</button>
+        </div>
+
+        <!-- 审核结果表格 -->
+        <table class="table">
+          <thead>
+            <tr>
+              <th>状态</th>
+              <th>单位</th>
+              <th>人数</th>
+              <th>注册资本</th>
+              <th>原因</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="dot dot-warn"></span>待确认</td>
+              <td>某某科技有限公司</td>
+              <td>4</td>
+              <td>50万</td>
+              <td>人数超额（上限 3 人）</td>
+            </tr>
+            <tr>
+              <td><span class="dot dot-danger"></span>不通过</td>
+              <td>某信息企业</td>
+              <td>1</td>
+              <td>—</td>
+              <td>企业未找到</td>
+            </tr>
+            <tr>
+              <td><span class="dot dot-warn"></span>待确认</td>
+              <td>某商贸中心</td>
+              <td>2</td>
+              <td>10万</td>
+              <td>注册资本不足，需老师确认</td>
+            </tr>
+            <tr>
+              <td><span class="dot dot-ok"></span>通过</td>
+              <td>某网络科技公司</td>
+              <td>2</td>
+              <td>100万</td>
+              <td>—</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="toolbar">
+          <button class="btn">下载审核结果 Excel</button>
+        </div>
+      </section>
+
+      <!-- ===== 页面三：企业库 ===== -->
+      <section id="library" class="page">
+        <h1>企业信息库</h1>
+        <p class="hint">已采集的企业信息都沉淀在这里，可随时搜索复用。</p>
+
+        <input type="search" class="search-box" placeholder="搜索企业名称...">
+
+        <table class="table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>企业名称</th>
+              <th>社会信用代码</th>
+              <th>注册资本</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1</td>
+              <td>某某科技有限公司</td>
+              <td>91110000MA01XXXXXX</td>
+              <td>500万人民币</td>
+            </tr>
+            <tr>
+              <td>2</td>
+              <td>某信息科技有限公司</td>
+              <td>91410000MA01YYYYYY</td>
+              <td>200万人民币</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- 底部栏 -->
+  <footer class="footer">© 2026 就业信息审核平台</footer>
+</body>
+</html>
