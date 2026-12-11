@@ -21,11 +21,11 @@
 
 | 层 | 技术 |
 |---|---|
-| 前端 | Vue 3 + Vite |
+| 前端 | HTML + CSS + 原生 JavaScript（后续重构成 Vue 3 + Vite） |
 | 后端 | Python + FastAPI |
 | 数据库 | SQLite（开发）→ PostgreSQL（生产） |
 | 数据处理 | pandas + openpyxl |
-| 认证 | JWT |
+| 认证 | JWT（PyJWT） |
 | 部署 | Docker + Linux + Nginx |
 
 ---
@@ -34,11 +34,36 @@
 
 ```
 Employment_verification/
-├── docs/          # 学习文档（含总体规划、术语速查、各阶段教材）
+├── docs/          # 学习文档（含总体规划、术语速查、各方面学习笔记）
 ├── src/           # 项目源代码
-│   ├── frontend/  # 前端（Vue）
+│   ├── frontend/  # 前端（HTML/CSS/JS）
 │   └── backend/   # 后端（FastAPI）
+├── tests/         # 测试样例数据生成脚本（不含任何真实数据）
 └── legacy/        # 旧工具源码（只读参考）
+```
+
+---
+
+## 快速开始
+
+```bash
+# 1. 安装后端依赖（用阿里云镜像加速）
+cd src/backend
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/
+
+# 2. 启动后端（Windows）
+.venv/Scripts/python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
+
+# 3. 启动前端（另开一个终端，在项目根目录）
+python -m http.server 5500 --directory src/frontend
+# 浏览器打开 http://127.0.0.1:5500
+```
+
+生成测试用的假数据表格（不含任何真实信息）：
+
+```bash
+python tests/make_sample_data.py
 ```
 
 ---
@@ -47,11 +72,55 @@ Employment_verification/
 
 本项目同时也是作者从零开始学习**全栈 Web 开发**的实践项目。完整学习路线见 [`docs/00-总体规划/学习路线与总体规划.md`](docs/00-总体规划/学习路线与总体规划.md)。
 
+学习笔记按**知识方面**组织（同一方面的知识放同一个文件），位于 `docs/学习笔记/`：
+
+| 文件 | 覆盖内容 |
+|---|---|
+| 工程化与Git.md | 开发环境、Git 三个区、目录规范、.gitignore |
+| 网络原理.md | 请求响应、HTTP、状态码、JSON |
+| 前端开发.md | HTML/CSS/JS、DOM、fetch、跨域、文件上传下载 |
+| 后端开发.md | FastAPI、接口设计、上传下载、分层架构、规则引擎 |
+| 数据库.md | SQL、SQLite、CRUD、防注入 |
+| 用户认证与安全.md | 哈希、盐、JWT、数据隔离 |
+| 部署与运维.md | Linux、Docker、Nginx、HTTPS（阶段 8 填充） |
+
 ---
 
-## 状态
+## 当前状态
 
-🚧 **开发中** —— 当前处于阶段 0（环境搭建）。
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| 0 | 环境搭建 + Git | ✅ |
+| 1 | Web 基础与网络原理 | ✅ |
+| 2 | 前端：HTML + CSS 静态页面 | ✅ |
+| 3 | 后端：FastAPI 第一个接口 | ✅ |
+| 4 | 前后端联调（fetch + CORS） | ✅ |
+| 5 | 数据库：SQLite 持久化 | ✅ |
+| 6 | 用户认证与数据隔离（JWT） | ✅ |
+| 7 | 核心功能整合（Excel 审核 + 导出） | ✅ |
+| 8 | 部署上线 | ⬜ |
+| 9 | 优化与测试 | ⬜ |
+
+---
+
+## 功能现状
+
+- ✅ 用户注册 / 登录（密码哈希 + JWT，数据按用户隔离）
+- ✅ 企业信息采集（粘贴文本 → 正则提取 → 入库去重）
+- ✅ 企业信息库（查看已采集企业）
+- ✅ Excel 批量审核（书院表格 + 全校总表 → 逐行判定）
+  - 企业是否已采集
+  - 个体工商户（信用代码 92 开头）拦截
+  - 注册资本分档人数限制（<1万 / ≤10万 / ≤20万）
+  - 单位人数上限（全校已有 + 本次 ≤ 3）
+- ✅ 企业名称三级匹配（精确 / 归一化 / 模糊相似度）
+- ✅ 导出带审核结论的 Excel
+
+---
+
+## 隐私说明
+
+本仓库**不包含任何真实学生或企业数据**。所有测试用表格均由 `tests/make_sample_data.py` 生成的假数据构造。`.gitignore` 已排除 `*.xlsx / *.xls / *.txt / *.db` 等数据文件。
 
 ## License
 

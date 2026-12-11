@@ -257,3 +257,92 @@ h1 {
 .login-form .toolbar {
   justify-content: center;
 }
+
+/* ---------- 14. 文件上传卡片 ---------- */
+/* 两个上传框并排放，空间不够时自动换行 */
+.upload-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.upload-card {
+  flex: 1;
+  min-width: 240px;
+  border: 1px dashed var(--border);   /* 虚线边框，视觉上暗示"可以放东西进来" */
+  border-radius: 10px;
+  padding: 16px;
+  background: #fbfcfe;
+}
+
+.upload-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.upload-file {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+  word-break: break-all;              /* 超长文件名自动换行，不会把布局撑破 */
+}
+
+/* 文件名已选中后用这个类变成深色，一眼能看出"选好了" */
+.upload-file.picked {
+  color: var(--text);
+}
+
+/* 小标签：必选 / 可选 */
+.tag {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 400;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: var(--text-muted);
+}
+
+.tag-required {
+  background: #fef2f2;
+  color: var(--danger);
+}
+
+/* ---------- 15. 审核汇总条 ---------- */
+.summary {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.summary-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.summary-item strong {
+  font-size: 18px;
+  margin-left: 6px;
+}
+
+.summary-item.ok strong      { color: var(--success); }
+.summary-item.warn strong    { color: var(--warn); }
+.summary-item.danger strong  { color: var(--danger); }
+
+/* 按钮禁用态：看起来"按不动" */
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 表格里的小提示文字 */
+.cell-muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}

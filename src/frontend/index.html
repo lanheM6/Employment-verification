@@ -90,11 +90,35 @@
         <h1>数据审核</h1>
         <p class="hint">上传书院表格和全校总表，点击"开始审核"，系统自动按规则标注结果。</p>
 
-        <div class="toolbar">
-          <button class="btn">选择书院表格</button>
-          <button class="btn">选择全校总表</button>
-          <button class="btn btn-primary">开始审核</button>
+        <!--
+          文件上传的两个关键点：
+          1) <input type="file"> 是浏览器提供的"选文件"控件，默认很丑；
+          2) 常见的做法是把它隐藏（hidden），再用一个普通按钮去"触发"它，
+             这样既能保持自己的样式，又用到了浏览器的选文件能力。
+        -->
+        <div class="upload-row">
+          <div class="upload-card">
+            <div class="upload-title">① 书院表格 <span class="tag tag-required">必选</span></div>
+            <div class="upload-file" id="book-file-name">未选择文件</div>
+            <button class="btn" id="book-file-btn">选择文件</button>
+            <input type="file" id="book-file" accept=".xlsx,.xls" hidden>
+          </div>
+
+          <div class="upload-card">
+            <div class="upload-title">② 全校总表 <span class="tag">可选</span></div>
+            <div class="upload-file" id="total-file-name">未选择文件</div>
+            <button class="btn" id="total-file-btn">选择文件</button>
+            <input type="file" id="total-file" accept=".xlsx,.xls" hidden>
+          </div>
         </div>
+
+        <div class="toolbar">
+          <button id="audit-btn" class="btn btn-primary">开始审核</button>
+          <button id="export-btn" class="btn" disabled>下载审核结果 Excel</button>
+        </div>
+
+        <!-- 审核汇总：审核完成后由 JS 填内容 -->
+        <div id="audit-summary"></div>
 
         <!-- 审核结果表格 -->
         <table class="table">
@@ -104,44 +128,14 @@
               <th>单位</th>
               <th>人数</th>
               <th>注册资本</th>
+              <th>名称匹配</th>
               <th>原因</th>
             </tr>
           </thead>
-          <tbody>
-            <tr>
-              <td><span class="dot dot-warn"></span>待确认</td>
-              <td>某某科技有限公司</td>
-              <td>4</td>
-              <td>50万</td>
-              <td>人数超额（上限 3 人）</td>
-            </tr>
-            <tr>
-              <td><span class="dot dot-danger"></span>不通过</td>
-              <td>某信息企业</td>
-              <td>1</td>
-              <td>—</td>
-              <td>企业未找到</td>
-            </tr>
-            <tr>
-              <td><span class="dot dot-warn"></span>待确认</td>
-              <td>某商贸中心</td>
-              <td>2</td>
-              <td>10万</td>
-              <td>注册资本不足，需老师确认</td>
-            </tr>
-            <tr>
-              <td><span class="dot dot-ok"></span>通过</td>
-              <td>某网络科技公司</td>
-              <td>2</td>
-              <td>100万</td>
-              <td>—</td>
-            </tr>
+          <tbody id="audit-body">
+            <tr><td colspan="6" class="empty-hint">审核结果将显示在这里</td></tr>
           </tbody>
         </table>
-
-        <div class="toolbar">
-          <button class="btn">下载审核结果 Excel</button>
-        </div>
       </section>
 
       <!-- ===== 页面三：企业库 ===== -->

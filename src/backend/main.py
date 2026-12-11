@@ -16,16 +16,22 @@
     - 打开 http://127.0.0.1:8000/docs   查看自动生成的接口文档
 """
 
+import io
 import re
 import sqlite3
 import hashlib
 import secrets
 from datetime import datetime, timedelta
+from urllib.parse import quote
 
 import jwt
-from fastapi import FastAPI, Header, HTTPException, Depends
+import pandas as pd
+from fastapi import FastAPI, Header, HTTPException, Depends, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+
+from audit import audit_dataframe, summarize
 
 # ============================================================
 # 一、创建 FastAPI 应用实例
@@ -209,6 +215,26 @@ def list_companies(user_id: int) -> list:
 init_db()
 
 
+def get_enterprise_dict(user_id: int) -> dict:
+    """
+    把某用户企业库里的数据，组装成审核逻辑需要的样子：
+        {"企业名称": {"credit_code": "...", "registered_capital": "..."}}
+    审核时拿书院表格的"单位"来这里查，查不到就说明这家企业没采集过。
+    """
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT company_name, credit_code, registered_capital FROM companies WHERE user_id = ?",
+        (user_id,),
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    return {
+        r[0]: {"credit_code": r[1], "registered_capital": r[2]}
+        for r in rows
+    }
+
+
 # ============================================================
 # 用户认证（密码哈希 + JWT 令牌）
 # ============================================================
@@ -376,6 +402,111 @@ def identify_company(req: IdentifyRequest, user: dict = Depends(get_current_user
 def get_companies(user: dict = Depends(get_current_user)):
     """企业信息库接口（需登录）：只返回当前用户的企业"""
     return list_companies(user["user_id"])
+
+
+# ============================================================
+# 五、Excel 审核接口（阶段 7 核心）
+# ============================================================
+# 与前几个接口的区别：前面收发的是 JSON，这里收发的是"文件"。
+# 文件不能用 JSON 传，要用 multipart/form-data（表单上传）。
+# FastAPI 用 UploadFile 类型接收，前端用 FormData 发送。
+
+
+async def read_excel(upload: UploadFile):
+    """把一个上传的 Excel 文件读成 pandas 的 DataFrame"""
+    raw = await upload.read()          # 读取文件的原始字节
+    if not raw:
+        raise HTTPException(status_code=400, detail=f"文件「{upload.filename}」是空的")
+    try:
+        # io.BytesIO 把"内存里的字节"伪装成"文件对象"，pandas 才能读
+        return pd.read_excel(io.BytesIO(raw), engine="openpyxl")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"无法解析「{upload.filename}」，请确认是 .xlsx 格式（{exc}）",
+        )
+
+
+@app.post("/api/audit")
+async def audit_excel(
+    book_file: UploadFile = File(...),          # 书院表格（必传）
+    total_file: UploadFile = File(None),        # 全校总表（选传）
+    user: dict = Depends(get_current_user),
+):
+    """
+    审核接口（需登录）：
+    接收书院表格 +（可选）全校总表，用当前用户的企业库做比对，
+    逐行判定"通过 / 待确认 / 不通过"，并返回原因。
+    """
+    book_df = await read_excel(book_file)
+    total_df = await read_excel(total_file) if total_file is not None else None
+
+    # 没有企业库就没法比对，提前拦下并给出明确提示
+    enterprise_dict = get_enterprise_dict(user["user_id"])
+    if not enterprise_dict:
+        raise HTTPException(
+            status_code=400,
+            detail="你的企业库还是空的，请先到「企业采集」页录入企业信息",
+        )
+
+    rows = audit_dataframe(book_df, total_df, enterprise_dict)
+    return {"summary": summarize(rows), "rows": rows}
+
+
+@app.post("/api/audit/export")
+async def export_audit(
+    book_file: UploadFile = File(...),
+    total_file: UploadFile = File(None),
+    user: dict = Depends(get_current_user),
+):
+    """
+    导出接口（需登录）：重跑一遍审核，把结果写成 Excel 文件返回给浏览器下载。
+    为什么"重跑一遍"而不是把结果存在服务器上？
+    因为这样后端不需要保存任何状态（无状态），多用户并发时不会互相串数据。
+    """
+    book_df = await read_excel(book_file)
+    total_df = await read_excel(total_file) if total_file is not None else None
+    enterprise_dict = get_enterprise_dict(user["user_id"])
+    rows = audit_dataframe(book_df, total_df, enterprise_dict)
+
+    # 组装成一张新表：中文列名，方便直接交给老师看
+    out_df = pd.DataFrame([
+        {
+            "审核状态": r["status"],
+            "单位名称": r["unit"],
+            "本次上报人数": r["report_count"],
+            "注册资本": r["capital"],
+            "统一社会信用代码": r["credit_code"],
+            "匹配方式": r["match_type"],
+            "匹配到的库中名称": r["matched"],
+            "原因": r["reason"] or "—",     # 空字符串在 Excel 里会显示成 NaN，用破折号更易读
+        }
+        for r in rows
+    ])
+
+    buffer = io.BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        out_df.to_excel(writer, index=False, sheet_name="审核结果")
+    buffer.seek(0)   # 写完后把"读指针"拨回开头，否则下载到的是空文件
+
+    # 中文文件名要经过 URL 百分号编码才能放进 HTTP 头。
+    # 原因：HTTP 响应头只能用 latin-1 字符集，直接写中文会抛 UnicodeEncodeError。
+    # 这也是 RFC 5987 规定的写法：filename*=UTF-8''<百分号编码后的名字>
+    filename_ascii = "audit-result.xlsx"
+    filename_utf8 = quote("审核结果.xlsx")
+
+    return StreamingResponse(
+        buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": (
+                f"attachment; filename=\"{filename_ascii}\"; "
+                f"filename*=UTF-8''{filename_utf8}"
+            ),
+            # 跨域时前端 JS 需要读到这个头才能拿到文件名
+            "Access-Control-Expose-Headers": "Content-Disposition",
+        },
+    )
 
 
 @app.options("/{path:path}")

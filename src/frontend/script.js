@@ -177,7 +177,190 @@ async function loadCompanies() {
   }
 }
 
-// ---------- 七、初始化：根据登录状态决定显示哪个界面 ----------
+// ---------- 七、数据审核（上传 Excel → 审核 → 导出）----------
+// 这是阶段 7 的重点：前六个阶段收发的是 JSON，这里收发的是"文件"。
+// 文件不能用 JSON 传，要用 FormData（浏览器专门为表单上传准备的容器）。
+
+const bookFileInput = document.getElementById("book-file");       // 真正的文件控件（隐藏）
+const bookFileBtn = document.getElementById("book-file-btn");     // 用户看到的按钮
+const bookFileName = document.getElementById("book-file-name");   // 显示文件名
+const totalFileInput = document.getElementById("total-file");
+const totalFileBtn = document.getElementById("total-file-btn");
+const totalFileName = document.getElementById("total-file-name");
+const auditBtn = document.getElementById("audit-btn");
+const exportBtn = document.getElementById("export-btn");
+const auditSummary = document.getElementById("audit-summary");
+const auditBody = document.getElementById("audit-body");
+
+// 用普通按钮去"点"隐藏的文件控件。
+// 因为 <input type="file"> 的默认外观无法用 CSS 完全改掉，
+// 业界通用做法就是把它藏起来，用自己的按钮代理点击。
+bookFileBtn.addEventListener("click", () => bookFileInput.click());
+totalFileBtn.addEventListener("click", () => totalFileInput.click());
+
+// change 事件：用户选完文件时触发。files[0] 就是选中的第一个文件对象。
+bookFileInput.addEventListener("change", () => {
+  const file = bookFileInput.files[0];
+  showPickedFile(bookFileName, file);
+});
+totalFileInput.addEventListener("change", () => {
+  const file = totalFileInput.files[0];
+  showPickedFile(totalFileName, file);
+});
+
+function showPickedFile(label, file) {
+  if (!file) {
+    label.textContent = "未选择文件";
+    label.classList.remove("picked");
+    return;
+  }
+  // (file.size / 1024) 把字节换算成 KB，toFixed(1) 保留一位小数
+  label.textContent = `${file.name}（${(file.size / 1024).toFixed(1)} KB）`;
+  label.classList.add("picked");
+}
+
+// 把两个文件装进 FormData。
+// 注意：字段名 book_file / total_file 必须和后端 File(...) 的参数名完全一致。
+function buildAuditForm() {
+  const form = new FormData();
+  form.append("book_file", bookFileInput.files[0]);
+  const total = totalFileInput.files[0];
+  if (total) {
+    form.append("total_file", total);
+  }
+  return form;
+}
+
+// 状态 → 圆点颜色的映射表，用对象代替一长串 if-else
+const STATUS_DOT = {
+  "通过": "dot-ok",
+  "待确认": "dot-warn",
+  "不通过": "dot-danger",
+  "错误": "dot-danger",
+};
+
+auditBtn.addEventListener("click", async () => {
+  if (!bookFileInput.files[0]) {
+    alert("请先选择书院表格");
+    return;
+  }
+
+  // 按钮进入"禁用"状态，防止用户连点导致重复请求
+  auditBtn.disabled = true;
+  auditBtn.textContent = "审核中...";
+
+  try {
+    const response = await fetch(API_BASE + "/api/audit", {
+      method: "POST",
+      headers: {
+        // 千万不能手写 Content-Type！
+        // 上传文件时浏览器会自动设置 multipart/form-data 和一段随机分隔符，
+        // 手写会覆盖掉它，后端就解析不出文件了。
+        "Authorization": "Bearer " + getToken(),
+      },
+      body: buildAuditForm(),
+    });
+
+    if (response.status === 401) {
+      alert("登录已过期，请重新登录");
+      showLogin();
+      return;
+    }
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.detail || "审核失败");
+    }
+
+    const data = await response.json();
+    renderSummary(data.summary);
+    renderAuditRows(data.rows);
+    exportBtn.disabled = false;   // 审核成功后才允许下载
+  } catch (error) {
+    alert("审核失败：" + error.message);
+  } finally {
+    // finally 里的代码无论如何都会执行，用来恢复按钮状态最合适
+    auditBtn.disabled = false;
+    auditBtn.textContent = "开始审核";
+  }
+});
+
+// 渲染汇总条
+function renderSummary(s) {
+  auditSummary.innerHTML = `
+    <div class="summary-item">共<strong>${s.total}</strong>条</div>
+    <div class="summary-item ok">通过<strong>${s.passed}</strong></div>
+    <div class="summary-item warn">待确认<strong>${s.warn}</strong></div>
+    <div class="summary-item danger">不通过<strong>${s.failed}</strong></div>
+    ${s.fuzzy > 0 ? `<div class="summary-item warn">名称靠模糊匹配<strong>${s.fuzzy}</strong></div>` : ""}
+  `;
+}
+
+// 渲染审核结果表格
+function renderAuditRows(rows) {
+  if (rows.length === 0) {
+    auditBody.innerHTML =
+      '<tr><td colspan="6" class="empty-hint">没读到数据，请检查表格里是否有"单位"列</td></tr>';
+    return;
+  }
+
+  auditBody.innerHTML = rows.map((r) => {
+    const dotClass = STATUS_DOT[r.status] || "dot-warn";
+    // 精确匹配不用提示；归一/模糊匹配要把"实际匹配到哪家企业"亮出来，
+    // 否则模糊匹配错了也没人发现
+    const matchCell = r.matched
+      ? `<span class="cell-muted">${r.match_type} → ${r.matched}</span>`
+      : `<span class="cell-muted">${r.match_type || "—"}</span>`;
+
+    return `
+      <tr>
+        <td><span class="dot ${dotClass}"></span>${r.status}</td>
+        <td>${r.unit}</td>
+        <td>${r.report_count}</td>
+        <td>${r.capital || "—"}</td>
+        <td>${matchCell}</td>
+        <td>${r.reason || "—"}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+// ---------- 八、下载审核结果 Excel ----------
+// 关键思路：浏览器不能直接把后端返回的二进制存成文件，
+// 要走"响应 → blob → 临时链接 → 模拟点击 <a download>"这条路。
+exportBtn.addEventListener("click", async () => {
+  exportBtn.disabled = true;
+  exportBtn.textContent = "生成中...";
+
+  try {
+    const response = await fetch(API_BASE + "/api/audit/export", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + getToken() },
+      body: buildAuditForm(),     // 复用同一套文件，重新上传一次
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({ detail: "导出失败" }));
+      throw new Error(err.detail || "导出失败");
+    }
+
+    const blob = await response.blob();        // 二进制大对象（就是那个 xlsx 文件）
+    const url = URL.createObjectURL(blob);     // 造一个只在本机有效的临时地址
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "审核结果.xlsx";
+    document.body.appendChild(a);              // 必须挂到页面上，click 才生效
+    a.click();                                 // 模拟用户点击 → 浏览器弹出下载
+    a.remove();
+    URL.revokeObjectURL(url);                  // 释放内存，避免越用越多
+  } catch (error) {
+    alert("导出失败：" + error.message);
+  } finally {
+    exportBtn.disabled = false;
+    exportBtn.textContent = "下载审核结果 Excel";
+  }
+});
+
+// ---------- 九、初始化：根据登录状态决定显示哪个界面 ----------
 if (getToken()) {
   showMain();
   loadCompanies();
