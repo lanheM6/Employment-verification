@@ -20,6 +20,7 @@ build/
 *.xlsx
 *.xls
 *.txt
+*.db
 # 例外：依赖清单必须入库
 !requirements.txt
 input/

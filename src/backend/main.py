@@ -17,6 +17,7 @@
 """
 
 import re
+import sqlite3
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -120,6 +121,74 @@ def extract_registered_capital(content: str) -> str:
 
 
 # ============================================================
+# 数据库操作（SQLite）
+# ============================================================
+# 数据库 = "持久化仓库"：数据存进去，程序重启也不会丢。
+# SQLite 是"零配置"的数据库——不用装服务器，数据就存在一个文件里。
+# 我们用手写 SQL 操作它，能最直观地理解"数据库到底在做什么"。
+
+DB_PATH = "employment.db"   # 数据库文件（会在本目录自动生成）
+
+
+def init_db() -> None:
+    """初始化数据库：创建"企业信息"表（如果不存在）"""
+    conn = sqlite3.connect(DB_PATH)   # 连接数据库（文件不存在会自动创建）
+    cursor = conn.cursor()            # 拿到"游标"，用它执行 SQL
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS companies (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,          -- 主键：自动递增的唯一编号
+            company_name TEXT NOT NULL,                    -- 企业名称
+            credit_code TEXT UNIQUE,                       -- 信用代码（唯一，用于去重）
+            registered_capital TEXT,                       -- 注册资本
+            created_at TEXT DEFAULT (datetime('now', 'localtime'))  -- 创建时间
+        )
+        """
+    )
+    conn.commit()   # 提交（保存）更改
+    conn.close()    # 关闭连接
+
+
+def save_company(name: str, credit_code: str, capital: str) -> bool:
+    """保存一条企业信息；信用代码已存在则跳过，返回 False"""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    # 先查：这个信用代码是否已存在？
+    cursor.execute("SELECT id FROM companies WHERE credit_code = ?", (credit_code,))
+    if cursor.fetchone():
+        conn.close()
+        return False   # 已存在，跳过
+    # 插入新记录（? 是占位符，能防止 SQL 注入攻击）
+    cursor.execute(
+        "INSERT INTO companies (company_name, credit_code, registered_capital) VALUES (?, ?, ?)",
+        (name, credit_code, capital),
+    )
+    conn.commit()
+    conn.close()
+    return True
+
+
+def list_companies() -> list:
+    """查询所有企业信息，按编号倒序（最新入库的在前）"""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, company_name, credit_code, registered_capital FROM companies ORDER BY id DESC"
+    )
+    rows = cursor.fetchall()   # 取回所有行
+    conn.close()
+    # 把每行转成字典，方便直接返回成 JSON
+    return [
+        {"id": r[0], "company_name": r[1], "credit_code": r[2], "registered_capital": r[3]}
+        for r in rows
+    ]
+
+
+# 应用启动时先建表（模块加载时执行一次）
+init_db()
+
+
+# ============================================================
 # 三、定义数据模型（请求体和响应体的"格式约定"）
 # ============================================================
 # Pydantic 是 FastAPI 自带的库，用来定义"数据长什么样"。
@@ -136,6 +205,7 @@ class IdentifyResult(BaseModel):
     company_name: str         # 企业名称
     credit_code: str          # 社会信用代码
     registered_capital: str   # 注册资本
+    saved: bool               # 是否新入库（False 表示已存在或未保存）
 
 
 # ============================================================
@@ -156,19 +226,36 @@ def read_root():
 def identify_company(req: IdentifyRequest):
     """
     企业信息识别接口：
-    前端把用户粘贴的文本发过来，后端识别出企业名称、信用代码、注册资本。
+    前端把用户粘贴的文本发过来，后端识别出企业名称、信用代码、注册资本，
+    识别成功则存入数据库（信用代码已存在则跳过）。
 
     输入（请求体）：
         { "content": "企业名称：某某科技\n统一社会信用代码：91110000MA01XXXXXX\n注册资本：500万" }
     输出（响应体）：
-        { "company_name": "某某科技", "credit_code": "91110000MA01XXXXXX", "registered_capital": "500万" }
+        { "company_name": "...", "credit_code": "...", "registered_capital": "...", "saved": true }
     """
     content = req.content
+    name = extract_company_name(content)
+    code = extract_credit_code(content)
+    capital = extract_registered_capital(content)
+
+    # 识别成功才入库（名称未知或信用代码缺失则不存）
+    saved = False
+    if name != "未知企业" and code != "未获取":
+        saved = save_company(name, code, capital)
+
     return IdentifyResult(
-        company_name=extract_company_name(content),
-        credit_code=extract_credit_code(content),
-        registered_capital=extract_registered_capital(content),
+        company_name=name,
+        credit_code=code,
+        registered_capital=capital,
+        saved=saved,
     )
+
+
+@app.get("/api/companies")
+def get_companies():
+    """企业信息库接口：返回所有已采集的企业"""
+    return list_companies()
 
 
 @app.options("/{path:path}")

@@ -14,6 +14,7 @@
 const inputBox = document.getElementById("paste-input");     // 输入框
 const identifyBtn = document.getElementById("identify-btn"); // 识别按钮
 const previewBody = document.getElementById("preview-body"); // 结果表格的 body
+const libraryBody = document.getElementById("library-body"); // 企业库表格的 body
 
 // ---------- 二、监听点击事件 ----------
 // addEventListener("click", ...) 的意思是：
@@ -51,8 +52,48 @@ identifyBtn.addEventListener("click", async () => {
         <td>${data.registered_capital}</td>
       </tr>
     `;
+
+    // 6. 根据 saved 字段提示入库状态
+    if (data.saved) {
+      alert("识别成功，已入库");
+    } else {
+      alert("识别成功，该企业已在库中（未重复保存）");
+    }
+
+    // 7. 刷新企业库
+    loadCompanies();
   } catch (error) {
-    // 6. 如果请求失败（后端没启动、网络不通等），弹出提示
+    // 8. 如果请求失败（后端没启动、网络不通等），弹出提示
     alert("请求失败：" + error.message + "（请确认后端服务已启动）");
   }
 });
+
+// ---------- 三、加载企业库 ----------
+// 从后端拉取所有企业信息，渲染到"企业库"页面的表格里。
+async function loadCompanies() {
+  try {
+    const response = await fetch("http://127.0.0.1:8000/api/companies");
+    const companies = await response.json();
+
+    // 没有数据时显示提示
+    if (companies.length === 0) {
+      libraryBody.innerHTML = '<tr><td colspan="4" class="empty-hint">暂无数据，先去"企业采集"添加</td></tr>';
+      return;
+    }
+
+    // map 把每条企业信息"映射"成一行 HTML，再用 join 拼成一大段
+    libraryBody.innerHTML = companies.map((c, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td>${c.company_name}</td>
+        <td>${c.credit_code}</td>
+        <td>${c.registered_capital}</td>
+      </tr>
+    `).join("");
+  } catch (error) {
+    console.error("加载企业库失败：", error);
+  }
+}
+
+// 页面一打开，就加载企业库
+loadCompanies();
