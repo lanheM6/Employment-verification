@@ -23,13 +23,27 @@
   <header class="topbar">
     <div class="logo">就业信息审核平台</div>
     <div class="user-info">
-      <span class="username">学生助理</span>
-      <button class="btn">退出</button>
+      <span class="username" id="current-user">未登录</span>
+      <button class="btn" id="logout-btn">退出</button>
     </div>
   </header>
 
+  <!-- ============ 登录页（未登录时显示）============ -->
+  <section id="login-page" class="page login-page">
+    <h1>登录 / 注册</h1>
+    <p class="hint">首次使用请先注册一个账号</p>
+    <div class="login-form">
+      <input id="login-username" class="search-box" type="text" placeholder="用户名" />
+      <input id="login-password" class="search-box" type="password" placeholder="密码" />
+      <div class="toolbar">
+        <button id="login-btn" class="btn btn-primary">登录</button>
+        <button id="register-btn" class="btn">注册</button>
+      </div>
+    </div>
+  </section>
+
   <!-- ============ 主体：左右两栏布局 ============ -->
-  <div class="layout">
+  <div class="layout" id="main-layout">
 
     <!-- 侧边导航栏：用 <nav> 表示"这是导航" -->
     <aside class="sidebar">

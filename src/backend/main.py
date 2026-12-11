@@ -18,8 +18,12 @@
 
 import re
 import sqlite3
+import hashlib
+import secrets
+from datetime import datetime, timedelta
 
-from fastapi import FastAPI
+import jwt
+from fastapi import FastAPI, Header, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -131,15 +135,28 @@ DB_PATH = "employment.db"   # 数据库文件（会在本目录自动生成）
 
 
 def init_db() -> None:
-    """初始化数据库：创建"企业信息"表（如果不存在）"""
+    """初始化数据库：创建用户表和企业信息表（如果不存在）"""
     conn = sqlite3.connect(DB_PATH)   # 连接数据库（文件不存在会自动创建）
     cursor = conn.cursor()            # 拿到"游标"，用它执行 SQL
+    # 用户表：存账号和密码哈希（绝不明文存密码）
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,                 -- 用户名（唯一）
+            password_hash TEXT NOT NULL,                   -- 密码哈希（不是明文！）
+            created_at TEXT DEFAULT (datetime('now', 'localtime'))
+        )
+        """
+    )
+    # 企业信息表：加 user_id，用于"每个用户只看自己的数据"
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS companies (
             id INTEGER PRIMARY KEY AUTOINCREMENT,          -- 主键：自动递增的唯一编号
+            user_id INTEGER,                               -- 归属哪个用户
             company_name TEXT NOT NULL,                    -- 企业名称
-            credit_code TEXT UNIQUE,                       -- 信用代码（唯一，用于去重）
+            credit_code TEXT,                              -- 信用代码
             registered_capital TEXT,                       -- 注册资本
             created_at TEXT DEFAULT (datetime('now', 'localtime'))  -- 创建时间
         )
@@ -149,31 +166,35 @@ def init_db() -> None:
     conn.close()    # 关闭连接
 
 
-def save_company(name: str, credit_code: str, capital: str) -> bool:
-    """保存一条企业信息；信用代码已存在则跳过，返回 False"""
+def save_company(user_id: int, name: str, credit_code: str, capital: str) -> bool:
+    """保存一条企业信息；同一用户下信用代码已存在则跳过，返回 False"""
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
-    # 先查：这个信用代码是否已存在？
-    cursor.execute("SELECT id FROM companies WHERE credit_code = ?", (credit_code,))
+    # 先查：这个用户名下，这个信用代码是否已存在？
+    cursor.execute(
+        "SELECT id FROM companies WHERE user_id = ? AND credit_code = ?",
+        (user_id, credit_code),
+    )
     if cursor.fetchone():
         conn.close()
         return False   # 已存在，跳过
     # 插入新记录（? 是占位符，能防止 SQL 注入攻击）
     cursor.execute(
-        "INSERT INTO companies (company_name, credit_code, registered_capital) VALUES (?, ?, ?)",
-        (name, credit_code, capital),
+        "INSERT INTO companies (user_id, company_name, credit_code, registered_capital) VALUES (?, ?, ?, ?)",
+        (user_id, name, credit_code, capital),
     )
     conn.commit()
     conn.close()
     return True
 
 
-def list_companies() -> list:
-    """查询所有企业信息，按编号倒序（最新入库的在前）"""
+def list_companies(user_id: int) -> list:
+    """查询某用户的所有企业信息，按编号倒序（最新入库的在前）"""
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT id, company_name, credit_code, registered_capital FROM companies ORDER BY id DESC"
+        "SELECT id, company_name, credit_code, registered_capital FROM companies WHERE user_id = ? ORDER BY id DESC",
+        (user_id,),
     )
     rows = cursor.fetchall()   # 取回所有行
     conn.close()
@@ -186,6 +207,58 @@ def list_companies() -> list:
 
 # 应用启动时先建表（模块加载时执行一次）
 init_db()
+
+
+# ============================================================
+# 用户认证（密码哈希 + JWT 令牌）
+# ============================================================
+# 核心安全原则：绝不明文存密码。用"哈希"把密码变成不可逆的乱码。
+
+SECRET_KEY = "dev-secret-key-please-change-in-production"   # 签名令牌的密钥
+
+
+def hash_password(password: str) -> str:
+    """把明文密码哈希成"盐:哈希值"（不可逆）"""
+    salt = secrets.token_hex(16)   # 每个用户随机生成一把"盐"
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100000)
+    return salt + ":" + dk.hex()   # 存成 "盐:哈希值"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    """校验密码是否正确：用同样的盐哈希后比对"""
+    salt, expected = stored.split(":")
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100000)
+    return dk.hex() == expected
+
+
+def create_token(user_id: int, username: str) -> str:
+    """登录成功后签发 JWT 令牌（有效期 24 小时）"""
+    payload = {
+        "user_id": user_id,
+        "username": username,
+        "exp": datetime.utcnow() + timedelta(hours=24),   # 过期时间
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm="HS256")
+
+
+def decode_token(token: str):
+    """解析并校验 JWT 令牌；无效或过期则返回 None"""
+    try:
+        return jwt.decode(token, SECRET_KEY, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        return None
+
+
+def get_current_user(authorization: str = Header(None)) -> dict:
+    """从请求头的 Authorization 里取出令牌并解析出当前用户。
+    这是"受保护接口"的守门人：没令牌或令牌无效就拒绝（401）。"""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="未登录")
+    token = authorization[7:]   # 去掉 "Bearer " 前缀
+    payload = decode_token(token)
+    if payload is None:
+        raise HTTPException(status_code=401, detail="令牌无效或已过期")
+    return payload
 
 
 # ============================================================
@@ -208,6 +281,24 @@ class IdentifyResult(BaseModel):
     saved: bool               # 是否新入库（False 表示已存在或未保存）
 
 
+class RegisterRequest(BaseModel):
+    """注册接口的请求体"""
+    username: str
+    password: str
+
+
+class LoginRequest(BaseModel):
+    """登录接口的请求体"""
+    username: str
+    password: str
+
+
+class AuthResult(BaseModel):
+    """注册/登录接口的响应体"""
+    token: str       # JWT 令牌
+    username: str    # 用户名
+
+
 # ============================================================
 # 四、定义接口（API 端点）
 # ============================================================
@@ -222,17 +313,46 @@ def read_root():
     return {"message": "就业信息审核平台后端运行中", "status": "ok"}
 
 
-@app.post("/api/identify", response_model=IdentifyResult)
-def identify_company(req: IdentifyRequest):
-    """
-    企业信息识别接口：
-    前端把用户粘贴的文本发过来，后端识别出企业名称、信用代码、注册资本，
-    识别成功则存入数据库（信用代码已存在则跳过）。
+@app.post("/api/register", response_model=AuthResult)
+def register(req: RegisterRequest):
+    """注册接口：创建新账号，返回令牌（注册即登录）"""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    # 用户名是否已存在？
+    cursor.execute("SELECT id FROM users WHERE username = ?", (req.username,))
+    if cursor.fetchone():
+        conn.close()
+        raise HTTPException(status_code=400, detail="用户名已存在")
+    # 哈希密码后存库（绝不明文存）
+    cursor.execute(
+        "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+        (req.username, hash_password(req.password)),
+    )
+    conn.commit()
+    user_id = cursor.lastrowid   # 刚插入的记录 id
+    conn.close()
+    return AuthResult(token=create_token(user_id, req.username), username=req.username)
 
-    输入（请求体）：
-        { "content": "企业名称：某某科技\n统一社会信用代码：91110000MA01XXXXXX\n注册资本：500万" }
-    输出（响应体）：
-        { "company_name": "...", "credit_code": "...", "registered_capital": "...", "saved": true }
+
+@app.post("/api/login", response_model=AuthResult)
+def login(req: LoginRequest):
+    """登录接口：校验用户名密码，返回令牌"""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, password_hash FROM users WHERE username = ?", (req.username,))
+    row = cursor.fetchone()
+    conn.close()
+    if row is None or not verify_password(req.password, row[1]):
+        raise HTTPException(status_code=401, detail="用户名或密码错误")
+    return AuthResult(token=create_token(row[0], req.username), username=req.username)
+
+
+@app.post("/api/identify", response_model=IdentifyResult)
+def identify_company(req: IdentifyRequest, user: dict = Depends(get_current_user)):
+    """
+    企业信息识别接口（需登录）：
+    前端把用户粘贴的文本发过来，后端识别出企业名称、信用代码、注册资本，
+    识别成功则存入"当前用户"的企业库（同一用户下信用代码已存在则跳过）。
     """
     content = req.content
     name = extract_company_name(content)
@@ -242,7 +362,7 @@ def identify_company(req: IdentifyRequest):
     # 识别成功才入库（名称未知或信用代码缺失则不存）
     saved = False
     if name != "未知企业" and code != "未获取":
-        saved = save_company(name, code, capital)
+        saved = save_company(user["user_id"], name, code, capital)
 
     return IdentifyResult(
         company_name=name,
@@ -253,9 +373,9 @@ def identify_company(req: IdentifyRequest):
 
 
 @app.get("/api/companies")
-def get_companies():
-    """企业信息库接口：返回所有已采集的企业"""
-    return list_companies()
+def get_companies(user: dict = Depends(get_current_user)):
+    """企业信息库接口（需登录）：只返回当前用户的企业"""
+    return list_companies(user["user_id"])
 
 
 @app.options("/{path:path}")
