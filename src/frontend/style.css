@@ -232,3 +232,10 @@ h1 {
   color: var(--text-muted);
   font-size: 13px;
 }
+
+/* ---------- 12. 表格空提示 ---------- */
+.empty-hint {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 16px 0;
+}

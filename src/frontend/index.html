@@ -50,11 +50,11 @@
         <p class="hint">从天眼查 / 企查查复制企业信息后，粘贴到下面，再点击"识别入库"。</p>
 
         <!-- 文本输入框：用户粘贴企业信息的地方 -->
-        <textarea class="paste-box" placeholder="在这里粘贴企业信息（Ctrl+V）"></textarea>
+        <textarea id="paste-input" class="paste-box" placeholder="在这里粘贴企业信息（Ctrl+V）"></textarea>
 
         <div class="toolbar">
           <button class="btn">读取剪贴板</button>
-          <button class="btn btn-primary">识别入库</button>
+          <button id="identify-btn" class="btn btn-primary">识别入库</button>
         </div>
 
         <table class="table">
@@ -65,12 +65,8 @@
               <th>注册资本</th>
             </tr>
           </thead>
-          <tbody>
-            <tr>
-              <td>某某科技有限公司</td>
-              <td>91110000MA01XXXXXX</td>
-              <td>500万人民币</td>
-            </tr>
+          <tbody id="preview-body">
+            <tr><td colspan="3" class="empty-hint">识别结果将显示在这里</td></tr>
           </tbody>
         </table>
       </section>
@@ -172,5 +168,9 @@
 
   <!-- 底部栏 -->
   <footer class="footer">© 2026 就业信息审核平台</footer>
+
+  <!-- 引入 JavaScript：让页面"动起来"。
+       放在 body 末尾，确保所有元素先加载完，脚本才能找到它们。 -->
+  <script src="script.js"></script>
 </body>
 </html>

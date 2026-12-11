@@ -19,6 +19,7 @@
 import re
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 # ============================================================
@@ -29,6 +30,19 @@ app = FastAPI(
     title="就业信息审核平台",
     description="企业信息采集与就业数据审核的后端服务",
     version="0.1.0",
+)
+
+# ============================================================
+# 跨域支持（CORS）
+# ============================================================
+# 浏览器出于安全，默认禁止网页跨域请求（不同端口也算跨域）。
+# 前端页面（如 127.0.0.1:5500）请求后端（127.0.0.1:8000）就是跨域，
+# 必须在这里"放行"，否则前端 fetch 会被浏览器拦截。
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],      # 允许所有来源（开发阶段简单处理，上线再收紧）
+    allow_methods=["*"],      # 允许所有 HTTP 方法
+    allow_headers=["*"],      # 允许所有请求头
 )
 
 
