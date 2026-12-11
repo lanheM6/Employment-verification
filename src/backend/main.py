@@ -169,3 +169,14 @@ def identify_company(req: IdentifyRequest):
         credit_code=extract_credit_code(content),
         registered_capital=extract_registered_capital(content),
     )
+
+
+@app.options("/{path:path}")
+def preflight_handler(path: str):
+    """
+    兜底处理所有 OPTIONS 预检请求。
+    正常情况下 CORSMiddleware 会拦截带完整预检头的 OPTIONS；
+    但某些浏览器/预览环境的预检头不完整，会漏到这里，导致 405。
+    用这个路由兜底，让所有 OPTIONS 都返回 200，前端 fetch 才能成功。
+    """
+    return {"status": "ok"}
