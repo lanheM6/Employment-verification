@@ -17,6 +17,7 @@
 """
 
 import io
+import os
 import re
 import sqlite3
 import hashlib
@@ -34,7 +35,35 @@ from pydantic import BaseModel
 from audit import audit_dataframe, summarize
 
 # ============================================================
-# 一、创建 FastAPI 应用实例
+# 一、配置：从"环境变量"读取，而不是写死在代码里
+# ============================================================
+# 为什么这里要改成读环境变量？因为"开发环境"和"生产环境"的配置不一样：
+#   - 开发：密钥随便写，数据库放本目录，CORS 放开
+#   - 生产：密钥必须强随机且保密，数据库挂载到数据卷，CORS 收紧到真实域名
+# 把配置交给环境变量，代码就能"一套代码跑所有环境"，只改环境变量不改代码。
+# 这叫 12-Factor 应用里的第三原则："配置与代码分离"。
+
+def _env(name: str, default: str) -> str:
+    """读取环境变量，没有就返回默认值。集中写成一个函数，方便统一处理。"""
+    value = os.environ.get(name)
+    return value if value else default
+
+
+# 令牌签名密钥：生产环境必须通过 SECRET_KEY 环境变量注入一个强随机值。
+# 这里的默认值只是"开发用"，如果带着它上线，任何人都能伪造登录令牌。
+SECRET_KEY = _env("SECRET_KEY", "dev-secret-key-please-change-in-production")
+
+# 数据库文件路径：生产环境（Docker）里会把它指到挂载的数据卷，如 /data/employment.db，
+# 这样容器重启数据也不会丢。
+DB_PATH = _env("DB_PATH", "employment.db")
+
+# 允许跨域的前端来源。开发时是 127.0.0.1:5500；生产时前端和后端同源（经 Nginx 反代），
+# 其实不涉及跨域，但保留这个配置以便将来接入独立前端域名。
+CORS_ORIGINS = _env("CORS_ORIGINS", "*")   # 多个来源用英文逗号分隔
+
+
+# ============================================================
+# 二、创建 FastAPI 应用实例
 # ============================================================
 # FastAPI(...) 就是"创建一个后端应用"。后面的接口都挂在这个 app 上。
 app = FastAPI(
@@ -51,14 +80,14 @@ app = FastAPI(
 # 必须在这里"放行"，否则前端 fetch 会被浏览器拦截。
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],      # 允许所有来源（开发阶段简单处理，上线再收紧）
-    allow_methods=["*"],      # 允许所有 HTTP 方法
-    allow_headers=["*"],      # 允许所有请求头
+    allow_origins=[o.strip() for o in CORS_ORIGINS.split(",") if o.strip()],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
 # ============================================================
-# 二、复用旧工具的核心算法
+# 三、复用旧工具的核心算法
 # ============================================================
 # 以下三个函数来自旧工具 legacy/clipboard_monitor/clipboard_monitor.py，
 # 原样迁移过来（只是去掉了 self，改成普通函数）。
@@ -137,7 +166,7 @@ def extract_registered_capital(content: str) -> str:
 # SQLite 是"零配置"的数据库——不用装服务器，数据就存在一个文件里。
 # 我们用手写 SQL 操作它，能最直观地理解"数据库到底在做什么"。
 
-DB_PATH = "employment.db"   # 数据库文件（会在本目录自动生成）
+# 数据库文件路径的定义见文件开头"一、配置"里的 DB_PATH（从环境变量读取）。
 
 
 def init_db() -> None:
@@ -239,8 +268,7 @@ def get_enterprise_dict(user_id: int) -> dict:
 # 用户认证（密码哈希 + JWT 令牌）
 # ============================================================
 # 核心安全原则：绝不明文存密码。用"哈希"把密码变成不可逆的乱码。
-
-SECRET_KEY = "dev-secret-key-please-change-in-production"   # 签名令牌的密钥
+# SECRET_KEY（令牌签名密钥）的定义见文件开头"一、配置"，从环境变量读取。
 
 
 def hash_password(password: str) -> str:
@@ -288,7 +316,7 @@ def get_current_user(authorization: str = Header(None)) -> dict:
 
 
 # ============================================================
-# 三、定义数据模型（请求体和响应体的"格式约定"）
+# 四、定义数据模型（请求体和响应体的"格式约定"）
 # ============================================================
 # Pydantic 是 FastAPI 自带的库，用来定义"数据长什么样"。
 # 它就像一份"合同"：前端必须按这个格式传数据，后端按这个格式返回。
@@ -326,7 +354,7 @@ class AuthResult(BaseModel):
 
 
 # ============================================================
-# 四、定义接口（API 端点）
+# 五、定义接口（API 端点）
 # ============================================================
 # 一个接口 = 一条路径 + 一种 HTTP 方法 + 一个处理函数。
 # @app.get(...)  表示"用 GET 方法访问这条路径"
@@ -405,7 +433,7 @@ def get_companies(user: dict = Depends(get_current_user)):
 
 
 # ============================================================
-# 五、Excel 审核接口（阶段 7 核心）
+# 六、Excel 审核接口（阶段 7 核心）
 # ============================================================
 # 与前几个接口的区别：前面收发的是 JSON，这里收发的是"文件"。
 # 文件不能用 JSON 传，要用 multipart/form-data（表单上传）。

@@ -1,0 +1,18 @@
+# Docker 构建时忽略的文件/目录。
+# 原理：docker build 会先把"构建上下文"整个打包发给 Docker 引擎，
+# 不忽略的话，.git、.venv 这些几 MB~几百 MB 的东西都会白白传输，拖慢构建。
+# 这个文件在仓库根目录，作用于"前端构建上下文"（context: ..）。
+
+.git
+.venv
+**/__pycache__
+*.pyc
+*.db
+*.xlsx
+*.xls
+
+docs
+legacy
+tests
+.workbuddy
+node_modules

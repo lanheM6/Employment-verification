@@ -1,0 +1,42 @@
+# ============================================================
+# Docker Compose 编排文件
+# 作用：用一个命令同时启动"后端 + 前端(Nginx)"两个容器，
+#       并让它们互相认识（通过服务名 backend 通信）。
+#
+# 启动：  docker compose up -d --build
+# 停止：  docker compose down
+# 看日志：docker compose logs -f backend
+# ============================================================
+
+services:
+  # ---------- 后端服务 ----------
+  backend:
+    build:
+      context: ../src/backend      # 构建上下文 = 后端目录（里面有 Dockerfile）
+    restart: unless-stopped        # 意外退出自动重启；手动 stop 则不重启
+    environment:
+      # 从 .env 文件读密钥（部署前先 cp .env.example .env 并填真值）
+      SECRET_KEY: ${SECRET_KEY:?请先在 deploy/.env 里设置 SECRET_KEY}
+      # 数据库文件放到 /data 目录（对应下面的数据卷），容器重启数据不丢
+      DB_PATH: /data/employment.db
+    volumes:
+      - db_data:/data              # 命名数据卷：把 /data 目录持久化到宿主机
+    expose:
+      - "8000"                     # 只对 compose 内部网络开放，不暴露到公网
+                                   # （对外只开放 Nginx 一个口子，更安全）
+
+  # ---------- 前端服务（Nginx）----------
+  frontend:
+    build:
+      context: ..                  # 构建上下文 = 仓库根目录
+      dockerfile: deploy/frontend.Dockerfile
+    restart: unless-stopped
+    ports:
+      - "80:80"                    # 唯一对外暴露的端口：宿主机的 80 映射到容器 80
+    depends_on:
+      - backend                    # 先确保后端启动，前端再起来
+
+# 命名数据卷：由 Docker 管理，不直接对应某个具体目录，
+# 好处是跨平台、不怕路径写死。
+volumes:
+  db_data:

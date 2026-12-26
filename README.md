@@ -38,6 +38,7 @@ Employment_verification/
 ├── src/           # 项目源代码
 │   ├── frontend/  # 前端（HTML/CSS/JS）
 │   └── backend/   # 后端（FastAPI）
+├── deploy/        # 部署文件（Dockerfile / docker-compose / Nginx 配置）
 ├── tests/         # 测试样例数据生成脚本（不含任何真实数据）
 └── legacy/        # 旧工具源码（只读参考）
 ```
@@ -68,6 +69,22 @@ python tests/make_sample_data.py
 
 ---
 
+## 部署上线
+
+使用 Docker Compose 一键部署（前端 Nginx + 后端 FastAPI，SQLite 数据落在命名卷）：
+
+```bash
+cd deploy
+cp .env.example .env          # ① 复制环境变量模板，把 SECRET_KEY 改成强随机值
+docker compose up -d --build  # ② 构建并启动
+# 浏览器打开 http://localhost
+```
+
+- 生成强随机密钥：`python -c "import secrets; print(secrets.token_hex(32))"`
+- 更完整的部署讲解（Docker 原理、Nginx 反代、域名与 HTTPS、云服务器路线）见 [`docs/学习笔记/部署与运维.md`](docs/学习笔记/部署与运维.md)
+
+---
+
 ## 学习路线
 
 本项目同时也是作者从零开始学习**全栈 Web 开发**的实践项目。完整学习路线见 [`docs/00-总体规划/学习路线与总体规划.md`](docs/00-总体规划/学习路线与总体规划.md)。
@@ -82,7 +99,7 @@ python tests/make_sample_data.py
 | 后端开发.md | FastAPI、接口设计、上传下载、分层架构、规则引擎 |
 | 数据库.md | SQL、SQLite、CRUD、防注入 |
 | 用户认证与安全.md | 哈希、盐、JWT、数据隔离 |
-| 部署与运维.md | Linux、Docker、Nginx、HTTPS（阶段 8 填充） |
+| 部署与运维.md | 环境变量、Docker、docker-compose、Nginx 反向代理、域名与 HTTPS |
 
 ---
 
@@ -98,7 +115,7 @@ python tests/make_sample_data.py
 | 5 | 数据库：SQLite 持久化 | ✅ |
 | 6 | 用户认证与数据隔离（JWT） | ✅ |
 | 7 | 核心功能整合（Excel 审核 + 导出） | ✅ |
-| 8 | 部署上线 | ⬜ |
+| 8 | 部署上线（Docker/Nginx/环境变量） | 🟡 代码就绪，待装 Docker 实测 |
 | 9 | 优化与测试 | ⬜ |
 
 ---
@@ -115,6 +132,8 @@ python tests/make_sample_data.py
   - 单位人数上限（全校已有 + 本次 ≤ 3）
 - ✅ 企业名称三级匹配（精确 / 归一化 / 模糊相似度）
 - ✅ 导出带审核结论的 Excel
+- ✅ 配置环境变量化（`SECRET_KEY` / `DB_PATH` / `CORS_ORIGINS`）
+- ✅ Docker 部署文件（Dockerfile / docker-compose / Nginx 反向代理）
 
 ---
 
