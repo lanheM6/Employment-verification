@@ -22,7 +22,7 @@ import re
 import sqlite3
 import hashlib
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 import jwt
@@ -290,7 +290,8 @@ def create_token(user_id: int, username: str) -> str:
     payload = {
         "user_id": user_id,
         "username": username,
-        "exp": datetime.utcnow() + timedelta(hours=24),   # 过期时间
+        # 用带时区的时间（utcnow() 已弃用），避免"本地时间 vs UTC"的歧义
+        "exp": datetime.now(timezone.utc) + timedelta(hours=24),
     }
     return jwt.encode(payload, SECRET_KEY, algorithm="HS256")
 

@@ -1,0 +1,6 @@
+# 开发/测试依赖清单
+# 用法：pip install -r requirements-dev.txt
+# 它先装上生产依赖（requirements.txt），再补上测试用的库。
+-r requirements.txt
+pytest>=7.0.0
+httpx>=0.27.0
