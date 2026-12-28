@@ -67,7 +67,7 @@
         <textarea id="paste-input" class="paste-box" placeholder="在这里粘贴企业信息（Ctrl+V）"></textarea>
 
         <div class="toolbar">
-          <button class="btn">读取剪贴板</button>
+          <button id="clipboard-btn" class="btn">读取剪贴板</button>
           <button id="identify-btn" class="btn btn-primary">识别入库</button>
         </div>
 
@@ -101,14 +101,14 @@
             <div class="upload-title">① 书院表格 <span class="tag tag-required">必选</span></div>
             <div class="upload-file" id="book-file-name">未选择文件</div>
             <button class="btn" id="book-file-btn">选择文件</button>
-            <input type="file" id="book-file" accept=".xlsx,.xls" hidden>
+            <input type="file" id="book-file" accept=".xlsx" hidden>
           </div>
 
           <div class="upload-card">
             <div class="upload-title">② 全校总表 <span class="tag">可选</span></div>
             <div class="upload-file" id="total-file-name">未选择文件</div>
             <button class="btn" id="total-file-btn">选择文件</button>
-            <input type="file" id="total-file" accept=".xlsx,.xls" hidden>
+            <input type="file" id="total-file" accept=".xlsx" hidden>
           </div>
         </div>
 
@@ -143,7 +143,7 @@
         <h1>企业信息库</h1>
         <p class="hint">已采集的企业信息都沉淀在这里，可随时搜索复用。</p>
 
-        <input type="search" class="search-box" placeholder="搜索企业名称...">
+        <input type="search" id="library-search" class="search-box" placeholder="搜索企业名称或信用代码...">
 
         <table class="table">
           <thead>
@@ -165,6 +165,9 @@
 
   <!-- 底部栏 -->
   <footer class="footer">© 2026 就业信息审核平台</footer>
+
+  <!-- 页内消息提示容器：由 JS 动态插入 Toast，替代阻塞式的 alert() -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <!-- 引入 JavaScript：让页面"动起来"。
        放在 body 末尾，确保所有元素先加载完，脚本才能找到它们。 -->

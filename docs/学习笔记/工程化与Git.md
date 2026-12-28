@@ -272,7 +272,7 @@ def client(tmp_path, monkeypatch):
 
 后端接口平时要靠 uvicorn 开一个 8000 端口才能访问。测试时总不能真的起一个服务器（慢、还占端口）。
 
-FastAPI 提供了 **TestClient**：它不占端口、不起进程，直接"模拟浏览器"把请求发进应用内部，拿到响应。速度极快，1.79 秒跑完 41 个测试。
+FastAPI 提供了 **TestClient**：它不占端口、不起进程，直接"模拟浏览器"把请求发进应用内部，拿到响应。速度极快，约 3 秒跑完全部 51 个测试。
 
 ```python
 resp = client.post("/api/register", json={"username": "alice", "password": "pass1234"})

@@ -217,3 +217,94 @@ class TestAuditEndpoint:
         df = pd.read_excel(io.BytesIO(content), engine="openpyxl")
         assert "审核状态" in df.columns
         assert len(df) == 1
+
+
+# ============================================================
+# 输入校验 & 统一错误响应格式（阶段 9）
+# ============================================================
+class TestValidationAndErrorFormat:
+    def test_register_rejects_short_username(self, client):
+        """用户名少于 2 字符 → 400，且返回统一错误格式"""
+        resp = client.post("/api/register", json={"username": "a", "password": "pass1234"})
+        assert resp.status_code == 400
+        body = resp.json()
+        assert "2~30" in body["detail"]
+        assert body["code"] == "BAD_REQUEST"
+
+    def test_register_rejects_short_password(self, client):
+        """密码少于 6 位 → 400"""
+        resp = client.post("/api/register", json={"username": "alice", "password": "123"})
+        assert resp.status_code == 400
+        assert "6" in resp.json()["detail"]
+
+    def test_login_rejects_empty_fields(self, client):
+        """空用户名/空密码 → 400"""
+        resp = client.post("/api/login", json={"username": " ", "password": ""})
+        assert resp.status_code == 400
+        assert resp.json()["code"] == "BAD_REQUEST"
+
+    def test_identify_rejects_blank_content(self, client):
+        """粘贴空白内容 → 400"""
+        headers = register(client, "alice")
+        resp = client.post("/api/identify", json={"content": "   "}, headers=headers)
+        assert resp.status_code == 400
+        assert "内容为空" in resp.json()["detail"]
+
+    def test_validation_error_is_readable_chinese(self, client):
+        """缺少必填字段时，detail 应是中文字符串而非英文数组"""
+        headers = register(client, "alice")
+        resp = client.post("/api/identify", json={}, headers=headers)
+        assert resp.status_code == 422
+        body = resp.json()
+        assert isinstance(body["detail"], str)
+        assert "缺少必填项" in body["detail"]
+        assert body["code"] == "VALIDATION_ERROR"
+
+    def test_404_unified_format(self, client):
+        """访问不存在的接口，也使用统一错误格式"""
+        resp = client.get("/api/not-exists")
+        assert resp.status_code == 404
+        assert resp.json()["detail"] == "请求的接口不存在"
+        assert resp.json()["code"] == "HTTP_ERROR"
+
+    def test_excel_wrong_extension_rejected(self, client):
+        """上传非 .xlsx 文件 → 400，并提示另存为 .xlsx"""
+        headers = register(client, "alice")
+        resp = client.post(
+            "/api/audit",
+            files={"book_file": ("data.txt", io.BytesIO(b"hello"), "text/plain")},
+            headers=headers,
+        )
+        assert resp.status_code == 400
+        assert ".xlsx" in resp.json()["detail"]
+
+    def test_excel_empty_file_rejected(self, client):
+        """上传空文件 → 400"""
+        headers = register(client, "alice")
+        resp = client.post(
+            "/api/audit",
+            files={"book_file": ("empty.xlsx", io.BytesIO(b""), XLSX_MIME)},
+            headers=headers,
+        )
+        assert resp.status_code == 400
+        assert "是空的" in resp.json()["detail"]
+
+
+class TestCorsPreflight:
+    def test_standard_preflight_has_cors_headers(self, client):
+        """标准 OPTIONS 预检由 CORSMiddleware 处理，带 CORS 响应头"""
+        resp = client.options(
+            "/api/identify",
+            headers={
+                "Origin": "http://127.0.0.1:5500",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        assert resp.status_code == 200
+        assert resp.headers.get("access-control-allow-origin") == "*"
+
+    def test_incomplete_preflight_fallback(self, client):
+        """预检头不完整时由中间件兜底返回 200（且不影响 404 语义）"""
+        resp = client.options("/api/identify")
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "ok"

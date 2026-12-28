@@ -17,6 +17,7 @@
 """
 
 import io
+import logging
 import os
 import re
 import sqlite3
@@ -28,9 +29,11 @@ from urllib.parse import quote
 import jwt
 import pandas as pd
 from fastapi import FastAPI, Header, HTTPException, Depends, UploadFile, File
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from audit import audit_dataframe, summarize
 
@@ -73,6 +76,25 @@ app = FastAPI(
 )
 
 # ============================================================
+# OPTIONS 预检兜底（用中间件，而不是通配路由）
+# ============================================================
+# 某些浏览器/预览环境发出的预检请求头不完整，CORSMiddleware 不会接管，
+# 需要一个兜底返回 200。早先我们用 @app.options("/{path:path}") 做这件事，
+# 但通配路由会匹配"所有路径"：访问不存在的 GET /api/xxx 时，路由表找到了
+# 这个 OPTIONS 路由却不允许 GET，于是错误地返回 405 而不是 404。
+# 改用"中间件"在路由匹配之前拦截，就不会污染正常路由的 404 语义。
+@app.middleware("http")
+async def options_fallback(request, call_next):
+    is_proper_preflight = (
+        "origin" in request.headers
+        and "access-control-request-method" in request.headers
+    )
+    if request.method == "OPTIONS" and not is_proper_preflight:
+        return JSONResponse({"status": "ok"})
+    return await call_next(request)
+
+
+# ============================================================
 # 跨域支持（CORS）
 # ============================================================
 # 浏览器出于安全，默认禁止网页跨域请求（不同端口也算跨域）。
@@ -84,6 +106,70 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 上传限制：与 Nginx 的 client_max_body_size 20m 保持一致。
+# openpyxl 只能读 .xlsx（老式 .xls 需要另一个库），所以明确只接受 .xlsx。
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+ALLOWED_EXCEL_EXT = ".xlsx"
+
+logger = logging.getLogger("employment_verification")
+
+
+# ============================================================
+# 二·补、统一错误响应格式
+# ============================================================
+# 默认情况下，FastAPI 的错误返回格式五花八门：
+#   - 手写 HTTPException → {"detail": "用户名已存在"}（中文字符串）
+#   - 参数校验失败      → {"detail": [{"type":"missing","loc":[...],...}]}（英文数组）
+#   - 未捕获异常        → 纯文本 "Internal Server Error"
+# 前端要分别处理三种格式，很脆弱。统一成：
+#   {"detail": "给用户看的中文提示", "code": "错误码"}
+# 这样前端只需读 err.detail 即可，错误码方便将来排障或做多语言。
+
+def _error_response(status_code: int, detail: str, code: str) -> JSONResponse:
+    return JSONResponse(status_code=status_code, content={"detail": detail, "code": code})
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request, exc: RequestValidationError):
+    """把 Pydantic 的英文技术报错，翻译成人能看懂的中文提示。"""
+    errors = exc.errors()
+    first = errors[0] if errors else {}
+    # loc 形如 ("body", "content")，去掉 "body" 后就是字段名
+    field = ".".join(str(p) for p in first.get("loc", ()) if p != "body") or "请求体"
+    err_type = first.get("type")
+    if err_type == "missing":
+        msg = f"缺少必填项「{field}」"
+    elif "type" in str(err_type):
+        msg = f"「{field}」的数据类型不正确"
+    else:
+        msg = f"「{field}」格式不正确"
+    return _error_response(422, f"请求参数有误：{msg}", "VALIDATION_ERROR")
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request, exc: HTTPException):
+    """业务异常（我们主动 raise 的）：保留状态码和中文提示，补上错误码。"""
+    code = {400: "BAD_REQUEST", 401: "UNAUTHORIZED", 403: "FORBIDDEN"}.get(
+        exc.status_code, "HTTP_ERROR"
+    )
+    return _error_response(exc.status_code, str(exc.detail), code)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def starlette_http_exception_handler(request, exc: StarletteHTTPException):
+    """框架级异常（如 404 接口不存在、405 方法不允许）。"""
+    detail = {404: "请求的接口不存在", 405: "不支持的请求方式"}.get(
+        exc.status_code, str(exc.detail)
+    )
+    return _error_response(exc.status_code, detail, "HTTP_ERROR")
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request, exc: Exception):
+    """兜底：未预料到的异常写进服务端日志，但只给用户看通用提示，避免泄露内部细节。"""
+    logger.exception("未处理的异常 %s %s", request.method, request.url.path)
+    return _error_response(500, "服务器内部错误，请稍后重试", "INTERNAL_ERROR")
 
 
 # ============================================================
@@ -371,35 +457,46 @@ def read_root():
 @app.post("/api/register", response_model=AuthResult)
 def register(req: RegisterRequest):
     """注册接口：创建新账号，返回令牌（注册即登录）"""
+    # 输入校验：在碰数据库之前先挡掉非法输入，避免脏数据入库
+    username = req.username.strip()
+    if not (2 <= len(username) <= 30):
+        raise HTTPException(status_code=400, detail="用户名需为 2~30 个字符")
+    if len(req.password) < 6:
+        raise HTTPException(status_code=400, detail="密码至少需要 6 位")
+
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     # 用户名是否已存在？
-    cursor.execute("SELECT id FROM users WHERE username = ?", (req.username,))
+    cursor.execute("SELECT id FROM users WHERE username = ?", (username,))
     if cursor.fetchone():
         conn.close()
         raise HTTPException(status_code=400, detail="用户名已存在")
     # 哈希密码后存库（绝不明文存）
     cursor.execute(
         "INSERT INTO users (username, password_hash) VALUES (?, ?)",
-        (req.username, hash_password(req.password)),
+        (username, hash_password(req.password)),
     )
     conn.commit()
     user_id = cursor.lastrowid   # 刚插入的记录 id
     conn.close()
-    return AuthResult(token=create_token(user_id, req.username), username=req.username)
+    return AuthResult(token=create_token(user_id, username), username=username)
 
 
 @app.post("/api/login", response_model=AuthResult)
 def login(req: LoginRequest):
     """登录接口：校验用户名密码，返回令牌"""
+    username = req.username.strip()
+    if not username or not req.password:
+        raise HTTPException(status_code=400, detail="请输入用户名和密码")
+
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
-    cursor.execute("SELECT id, password_hash FROM users WHERE username = ?", (req.username,))
+    cursor.execute("SELECT id, password_hash FROM users WHERE username = ?", (username,))
     row = cursor.fetchone()
     conn.close()
     if row is None or not verify_password(req.password, row[1]):
         raise HTTPException(status_code=401, detail="用户名或密码错误")
-    return AuthResult(token=create_token(row[0], req.username), username=req.username)
+    return AuthResult(token=create_token(row[0], username), username=username)
 
 
 @app.post("/api/identify", response_model=IdentifyResult)
@@ -409,7 +506,9 @@ def identify_company(req: IdentifyRequest, user: dict = Depends(get_current_user
     前端把用户粘贴的文本发过来，后端识别出企业名称、信用代码、注册资本，
     识别成功则存入"当前用户"的企业库（同一用户下信用代码已存在则跳过）。
     """
-    content = req.content
+    content = req.content.strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="内容为空，请先复制企业信息")
     name = extract_company_name(content)
     code = extract_credit_code(content)
     capital = extract_registered_capital(content)
@@ -443,16 +542,25 @@ def get_companies(user: dict = Depends(get_current_user)):
 
 async def read_excel(upload: UploadFile):
     """把一个上传的 Excel 文件读成 pandas 的 DataFrame"""
+    filename = upload.filename or "未命名文件"
     raw = await upload.read()          # 读取文件的原始字节
     if not raw:
-        raise HTTPException(status_code=400, detail=f"文件「{upload.filename}」是空的")
+        raise HTTPException(status_code=400, detail=f"文件「{filename}」是空的")
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=400, detail=f"文件「{filename}」超过 20MB 限制")
+    if not filename.lower().endswith(ALLOWED_EXCEL_EXT):
+        raise HTTPException(
+            status_code=400,
+            detail=f"文件「{filename}」不是 .xlsx 格式，请另存为 .xlsx 后重试",
+        )
     try:
         # io.BytesIO 把"内存里的字节"伪装成"文件对象"，pandas 才能读
         return pd.read_excel(io.BytesIO(raw), engine="openpyxl")
-    except Exception as exc:
+    except Exception:
+        # 不要把 pandas 的英文技术细节直接抛给用户，给一条可执行的提示即可
         raise HTTPException(
             status_code=400,
-            detail=f"无法解析「{upload.filename}」，请确认是 .xlsx 格式（{exc}）",
+            detail=f"无法解析「{filename}」，请确认文件未损坏且包含有效工作表",
         )
 
 
@@ -538,12 +646,5 @@ async def export_audit(
     )
 
 
-@app.options("/{path:path}")
-def preflight_handler(path: str):
-    """
-    兜底处理所有 OPTIONS 预检请求。
-    正常情况下 CORSMiddleware 会拦截带完整预检头的 OPTIONS；
-    但某些浏览器/预览环境的预检头不完整，会漏到这里，导致 405。
-    用这个路由兜底，让所有 OPTIONS 都返回 200，前端 fetch 才能成功。
-    """
-    return {"status": "ok"}
+# 注：OPTIONS 预检兜底已移到文件上方的 options_fallback 中间件，
+# 避免通配路由把不存在的 GET 接口变成 405（详见该中间件注释）。

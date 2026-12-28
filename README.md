@@ -67,7 +67,7 @@ python -m http.server 5500 --directory src/frontend
 python tests/make_sample_data.py
 ```
 
-运行自动化测试（单元测试 + 集成测试，共 41 例）：
+运行自动化测试（单元测试 + 集成测试，共 51 例）：
 
 ```bash
 cd src/backend
@@ -103,10 +103,10 @@ docker compose up -d --build  # ② 构建并启动
 |---|---|
 | 工程化与Git.md | 开发环境、Git 三个区、目录规范、.gitignore、自动化测试 |
 | 网络原理.md | 请求响应、HTTP、状态码、JSON |
-| 前端开发.md | HTML/CSS/JS、DOM、fetch、跨域、文件上传下载 |
-| 后端开发.md | FastAPI、接口设计、上传下载、分层架构、规则引擎 |
+| 前端开发.md | HTML/CSS/JS、DOM、fetch、跨域、文件上传下载、统一请求封装、Toast |
+| 后端开发.md | FastAPI、接口设计、上传下载、分层架构、规则引擎、统一错误处理与输入校验 |
 | 数据库.md | SQL、SQLite、CRUD、防注入 |
-| 用户认证与安全.md | 哈希、盐、JWT、数据隔离 |
+| 用户认证与安全.md | 哈希、盐、JWT、数据隔离、XSS 防护 |
 | 部署与运维.md | 环境变量、Docker、docker-compose、Nginx 反向代理、域名与 HTTPS |
 
 ---
@@ -143,7 +143,9 @@ docker compose up -d --build  # ② 构建并启动
 - ✅ 配置环境变量化（`SECRET_KEY` / `DB_PATH` / `CORS_ORIGINS`）
 - ✅ Docker 部署文件（Dockerfile / docker-compose / Nginx 反向代理）
 - ✅ 本机 Docker Desktop 实测部署通过（`docker compose up`，浏览器访问 http://localhost 全链路可用）
-- ✅ 自动化测试（pytest：审核逻辑单元测试 + 接口集成测试，共 41 例）
+- ✅ 自动化测试（pytest：审核逻辑单元测试 + 接口集成测试，共 51 例）
+- ✅ 统一错误响应格式与输入校验（中文可读提示、错误码、文件类型/大小校验）
+- ✅ 前端交互加固（统一请求封装、Toast 提示、XSS 转义、剪贴板读取、企业库搜索）
 
 ---
 

@@ -346,3 +346,44 @@ h1 {
   color: var(--text-muted);
   font-size: 13px;
 }
+
+/* ---------- 16. 页内消息提示（Toast）----------
+   为什么不用 alert()？alert 会"冻结"整个页面，必须点确定才能继续，
+   而且样式无法定制、一次只能显示一条。Toast 是右上角浮出的轻量提示，
+   几秒后自动消失，不打断操作，还能区分成功/警告/错误。 */
+.toast-container {
+  position: fixed;             /* 固定在视口右上角，不随页面滚动 */
+  top: 20px;
+  right: 20px;
+  z-index: 9999;               /* 盖在所有内容之上 */
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 360px;
+}
+
+.toast {
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--brand);   /* 左侧色条区分类型 */
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  cursor: pointer;             /* 点击可提前关闭 */
+  opacity: 0;
+  transform: translateX(20px); /* 初始向右偏移，配合过渡做滑入效果 */
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.toast-success { border-left-color: var(--success); }
+.toast-warn    { border-left-color: var(--warn); }
+.toast-error   { border-left-color: var(--danger); }
+.toast-info    { border-left-color: var(--brand); }
