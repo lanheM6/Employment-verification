@@ -115,7 +115,7 @@ docker compose up -d --build  # ② 构建并启动
 | 5 | 数据库：SQLite 持久化 | ✅ |
 | 6 | 用户认证与数据隔离（JWT） | ✅ |
 | 7 | 核心功能整合（Excel 审核 + 导出） | ✅ |
-| 8 | 部署上线（Docker/Nginx/环境变量） | 🟡 代码就绪，待装 Docker 实测 |
+| 8 | 部署上线（Docker/Nginx/环境变量） | ✅ 本机 Docker 实测通过 |
 | 9 | 优化与测试 | ⬜ |
 
 ---
@@ -134,6 +134,7 @@ docker compose up -d --build  # ② 构建并启动
 - ✅ 导出带审核结论的 Excel
 - ✅ 配置环境变量化（`SECRET_KEY` / `DB_PATH` / `CORS_ORIGINS`）
 - ✅ Docker 部署文件（Dockerfile / docker-compose / Nginx 反向代理）
+- ✅ 本机 Docker Desktop 实测部署通过（`docker compose up`，浏览器访问 http://localhost 全链路可用）
 
 ---
 
